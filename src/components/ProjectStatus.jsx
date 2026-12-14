@@ -1,4 +1,4 @@
-import { AlertTriangle, Wrench, FlaskConical, CircleAlert } from "lucide-react";
+import { AlertTriangle, Wrench, FlaskConical, CircleAlert, Lightbulb } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // Severity -> badge color (dark theme palette)
@@ -65,6 +65,19 @@ const NOT_IMPLEMENTED = [
   },
 ];
 
+const FUTURE_IDEAS = [
+  {
+    title: "GOG library → Gofile transfer",
+    detail: "Parked until the GOG library is big enough to be worth it. GOG is the workable half: offline installers are DRM-free, so a bought game can be downloaded from gog.com on any machine without Galaxy. Steam is the blocker — copied files won't run without the client signed into the owning account, so there's no file-only path there.",
+    sev: "pending",
+  },
+  {
+    title: "ESP32 + presence sensor + 3D printer smart home",
+    detail: "Custom PCB for the presence sensor is still being soldered; the 3D printer side comes after that. Not started.",
+    sev: "pending",
+  },
+];
+
 const UNTESTED = [
   {
     title: "Gofile guest-token + website-token handshake",
@@ -126,7 +139,7 @@ function Section({ icon: Icon, title, accent, items }) {
 }
 
 export default function ProjectStatus() {
-  const total = KNOWN_ISSUES.length + NOT_IMPLEMENTED.length + UNTESTED.length;
+  const total = KNOWN_ISSUES.length + NOT_IMPLEMENTED.length + UNTESTED.length + FUTURE_IDEAS.length;
   return (
     <div className="flex-1 overflow-auto bg-[#0d1117]">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-8">
@@ -139,7 +152,7 @@ export default function ProjectStatus() {
             </h1>
           </div>
           <p className="text-[#8b949e] text-xs font-mono">
-            {total} tracked items — known issues, features not fully implemented, and unverified / untested changes.
+            {total} tracked items — known issues, features not fully implemented, unverified / untested changes, and future ideas.
           </p>
         </div>
 
@@ -160,6 +173,12 @@ export default function ProjectStatus() {
           title="Untested / Unverified"
           accent="text-[#a371f7]"
           items={UNTESTED}
+        />
+        <Section
+          icon={Lightbulb}
+          title="Future Ideas"
+          accent="text-[#d29922]"
+          items={FUTURE_IDEAS}
         />
       </div>
     </div>
