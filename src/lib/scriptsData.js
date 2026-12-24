@@ -53,6 +53,7 @@ import profileStatusPy from "pi-bot:scripts/profile_status.py";
 import updateBotStatusPy from "pi-bot:scripts/update_bot_status.py";
 import gofileMirrorPy from "pi-bot:scripts/gofile_mirror.py";
 import gofileKeepalivePy from "pi-bot:scripts/gofile_keepalive.py";
+import shabbatPy from "pi-bot:scripts/shabbat.py";
 import wireguardSetupPy from "pi-bot:scripts/wireguard_setup.py";
 import piDeployPy from "pi-bot:scripts/pi_deploy.py";
 import deployInfoPy from "pi-bot:scripts/deploy_info.py";
@@ -500,6 +501,14 @@ const scripts = [
     description: "Keep-alive + integrity re-check for gofile-mirrored models. Streams from Gofile to /dev/null (traffic reset + re-hash) to prevent free-tier inactivity deletion and catch corruption.",
     tags: ["gofile", "keepalive", "integrity", "cron"],
     code: gofileKeepalivePy,
+  },
+  {
+    id: "shabbat",
+    filename: "shabbat.py",
+    path: "~/secure-pi-bot/scripts/shabbat.py",
+    description: "Weekly Shabbat candle-lighting + Havdalah times for Ramat Gan from the Hebcal API (no key). Cron posts them to Discord every Friday 21:00; /shabbat on|off toggles it and /shabbat now posts immediately.",
+    tags: ["shabbat", "alerts", "discord", "cron", "israel"],
+    code: shabbatPy,
   },
   {
     id: "wireguard-setup",

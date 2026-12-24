@@ -160,6 +160,9 @@ HELP_SECTIONS = [
     ("Alerts & Location", [
         ("/alerts", "Current Home Front Command alerts + your location filter"),
         ("/setlocation <place|off>", "Alert area filter, e.g. ramat gan (or Hebrew); off = all Israel"),
+        ("/shabbat", "Shabbat times for Ramat Gan + weekly post state"),
+        ("/shabbat now", "Post this week's Shabbat times right now"),
+        ("/shabbat on|off", "Toggle the automatic Friday 21:00 post"),
     ]),
     ("Proxy", [
         ("/proxy", "Proxy pool status"),
@@ -406,6 +409,15 @@ async def handle_reactive_command(client, message):
 
     elif content == "/alerts":
         await run_script(message, "pikud_alerts.py", "", args=["--show"], timeout=20)
+
+    elif content in ("/shabbat", "/shabbat status"):
+        await run_script(message, "shabbat.py", "", args=["--status"], timeout=30)
+
+    elif content == "/shabbat now":
+        await run_script(message, "shabbat.py", "Posting this week's Shabbat times...", args=["--now"], timeout=30)
+
+    elif content in ("/shabbat on", "/shabbat off"):
+        await run_script(message, "shabbat.py", "", args=["--" + content.split()[1]], timeout=15)
 
     elif content in ("/proxy", "/proxy status"):
         await run_script(message, "proxy_pool.py", "", args=["--status"], timeout=15)

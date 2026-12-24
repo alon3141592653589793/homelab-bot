@@ -87,3 +87,8 @@
 # alerts to the command channel, filtered by /setlocation (silent until a
 # location is set). /alerts to view.
 * * * * python3 /home/alon/secure-pi-bot/scripts/pikud_alerts.py >> /dev/shm/pi-bot/pikud_alerts.log 2>&1
+
+# Shabbat times for Ramat Gan — every Friday 21:00. Posts this week's candle
+# lighting + Havdalah to the command channel (Hebcal API, no key).
+# /shabbat off stops it, /shabbat now posts immediately.
+0 21 * * 5 python3 /home/alon/secure-pi-bot/scripts/shabbat.py --notify >> /dev/shm/pi-bot/shabbat.log 2>&1
