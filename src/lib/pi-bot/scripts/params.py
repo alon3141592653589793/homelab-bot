@@ -40,7 +40,7 @@ L.append(f"**/parameters**  {israel_now().strftime('%Y-%m-%d %H:%M')}  (Israel t
 L.append(f"Auto updates + weekly reboot   : {ena(f'{BOT}/.updates_disabled')}  (/updates start|stop)")
 L.append(f"System logger (10-min temp/RAM) : {on(f'{BOT}/.logging_enabled')}  (/logging start|stop)")
 L.append(f"Weekly Discord report (Mon 09:00): {ena(f'{BOT}/.weekly_report_disabled')}  (/weeklyreport start|stop)")
-L.append(f"Shabbat times (Fri 21:00)       : {ena(f'{BOT}/.shabbat_disabled')}  (/shabbat on|off)")
+L.append(f"Shabbat times (Fri 09:00)       : {ena(f'{BOT}/.shabbat_disabled')}  (/shabbat on|off)")
 L.append(f"Nightly maintenance (03:00)     : {ena(f'{BOT}/.maintenance_disabled')}")
 L.append(f"Autostart skip (next boot)      : {'PAUSED -- lab will not start' if exists(f'{BOT}/.skip_autostart') else 'normal'}  (/bootpause / /bootresume)")
 L.append(f"AI write actions (/aidebug)    : {on(f'{BOT}/.ai_actions_enabled')}  (/aiact on|off)")

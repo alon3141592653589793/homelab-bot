@@ -506,7 +506,7 @@ const scripts = [
     id: "shabbat",
     filename: "shabbat.py",
     path: "~/secure-pi-bot/scripts/shabbat.py",
-    description: "Weekly Shabbat candle-lighting + Havdalah times for Ramat Gan from the Hebcal API (no key). Cron posts them to Discord every Friday 21:00; /shabbat on|off toggles it and /shabbat now posts immediately.",
+    description: "Weekly Shabbat candle-lighting + Havdalah times for Ramat Gan from the Hebcal API (no key). Cron runs hourly and self-gates: the post goes out Friday 09:00 once per week, and catches up at the next hour if the Pi was off at 09:00 (skipped once candle lighting has passed). /shabbat on|off toggles it, /shabbat now posts immediately, /shabbat shows whether this week already went out.",
     tags: ["shabbat", "alerts", "discord", "cron", "israel"],
     code: shabbatPy,
   },

@@ -162,7 +162,7 @@ HELP_SECTIONS = [
         ("/setlocation <place|off>", "Alert area filter, e.g. ramat gan (or Hebrew); off = all Israel"),
         ("/shabbat", "Shabbat times for Ramat Gan + weekly post state"),
         ("/shabbat now", "Post this week's Shabbat times right now"),
-        ("/shabbat on|off", "Toggle the automatic Friday 21:00 post"),
+        ("/shabbat on|off", "Toggle the automatic Friday 09:00 post (catch-up if the Pi was off)"),
     ]),
     ("Proxy", [
         ("/proxy", "Proxy pool status"),

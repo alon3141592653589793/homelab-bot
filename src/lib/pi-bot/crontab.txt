@@ -88,7 +88,8 @@
 # location is set). /alerts to view.
 * * * * python3 /home/alon/secure-pi-bot/scripts/pikud_alerts.py >> /dev/shm/pi-bot/pikud_alerts.log 2>&1
 
-# Shabbat times for Ramat Gan — every Friday 21:00. Posts this week's candle
-# lighting + Havdalah to the command channel (Hebcal API, no key).
-# /shabbat off stops it, /shabbat now posts immediately.
-0 21 * * 5 python3 /home/alon/secure-pi-bot/scripts/shabbat.py --notify >> /dev/shm/pi-bot/shabbat.log 2>&1
+# Shabbat times for Ramat Gan — due Friday 09:00. Runs hourly and self-gates
+# (Fri only, from 09:00 until candle lighting, once per week per
+# .shabbat_last.json) so a Pi that was off at 09:00 still posts at the next
+# hour it is up. /shabbat off stops it, /shabbat now posts immediately.
+0 * * * * python3 /home/alon/secure-pi-bot/scripts/shabbat.py --notify >> /dev/shm/pi-bot/shabbat.log 2>&1
