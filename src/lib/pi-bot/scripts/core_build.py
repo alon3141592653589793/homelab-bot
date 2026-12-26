@@ -82,6 +82,63 @@ def _cargo_env():
 
 LINKERS = ("gcc", "cc", "clang", "aarch64-linux-gnu-gcc", "arm-linux-gnueabihf-gcc")
 
+# Lines worth keeping when a build fails: the linker command itself is thousands
+# of characters of flags and hides the one line that says what went wrong.
+ERROR_KEYS = ("error", "cannot find", "permission denied", "undefined reference",
+              "ld:", "note:", "not found", "no such file")
+
+
+def _summarize(out, limit=900):
+    """Only the lines that explain a failure -- never the linker command line."""
+    lines = [l.rstrip() for l in (out or "").splitlines() if len(l.rstrip()) < 300]
+    keep = [l for l in lines if any(k in l.lower() for k in ERROR_KEYS)]
+    text = "\n".join(keep) if keep else "\n".join(lines[-8:])
+    return text.strip()[-limit:]
+
+
+def _mount_options(path):
+    code, out = _run(["findmnt", "-no", "OPTIONS", "-T", path], timeout=10)
+    return out.strip() if code == 0 else ""
+
+
+def _exec_blocker(path):
+    """Why execve(path) was refused, as far as the filesystem can tell.
+
+    A refusal here is one of three things, and they need different fixes: the
+    file has no execute bit, its filesystem is mounted noexec, or a security
+    policy (AppArmor / systemd sandbox) is blocking it despite both being fine."""
+    real = os.path.realpath(path)
+    try:
+        mode = os.stat(real).st_mode
+    except OSError as e:
+        return f"{real}: {e.strerror}"
+    if not mode & 0o111:
+        return f"{real}: mode {oct(mode & 0o777)} has no execute bit"
+    opts = _mount_options(real)
+    if "noexec" in opts.split(","):
+        return f"{real}: its filesystem is mounted noexec ({opts})"
+    label = ""
+    try:
+        with open("/proc/self/attr/current") as f:
+            label = f.read().strip()
+    except OSError:
+        pass
+    if label and label != "unconfined":
+        return f"{real}: fine, so a security profile blocks it (this process runs as '{label}')"
+    return f"{real}: fine, so a security policy blocks it (check: sudo aa-status)"
+
+
+def system_exec_works():
+    """Can this process run ANY binary from /usr/bin at all?"""
+    for probe in ("/usr/bin/true", "/bin/true", "/usr/bin/env"):
+        if os.path.isfile(probe):
+            try:
+                if subprocess.run([probe], capture_output=True, timeout=10).returncode == 0:
+                    return True
+            except Exception:
+                continue
+    return False
+
 
 def find_compiler(details=None):
     """Return a linker that ACTUALLY runs.
@@ -100,7 +157,7 @@ def find_compiler(details=None):
             except FileNotFoundError:
                 note = "missing"
             except PermissionError:
-                note = "PERMISSION DENIED (not executable, or on a noexec mount)"
+                note = "PERMISSION DENIED -- " + _exec_blocker(path)
             except Exception as e:
                 note = str(e)
             else:
@@ -110,15 +167,6 @@ def find_compiler(details=None):
             if details is not None:
                 details.append(f"{path}: {note}")
     return None
-
-
-def file_facts(paths):
-    """Modes/owners, so a broken linker is visible instead of guessed at."""
-    lines = []
-    for path in paths:
-        code, out = _run(["stat", "-c", "%A %U:%G %n", path], timeout=10)
-        lines.append(out.strip() if code == 0 else f"{path}: absent")
-    return lines
 
 
 def install_rust():
@@ -233,16 +281,14 @@ def status():
     if not cargo:
         print("\nRust is not installed yet. /core build installs it once by itself, then builds.")
     elif not linker:
-        print("\nNo linker runs from this process. Candidates:")
-        for line in details:
+        print("\nNo C compiler runs from this process:")
+        for line in details[:3]:
             print("  " + line)
-        for line in file_facts(["/usr/bin/cc", "/usr/bin/gcc"]):
-            print("  " + line)
-        code_m, mounts = _run(["findmnt", "-no", "OPTIONS", "/"], timeout=10)
-        if code_m == 0:
-            print(f"  / mount options: {mounts.strip()}")
-        print("Fix once on the Pi:  sudo apt install --reinstall -y gcc")
-        print("Or just /core build -- it falls back to a static build that needs no gcc.")
+        if len(details) > 3:
+            print(f"  (+{len(details) - 3} more candidates, same result)")
+        if not system_exec_works():
+            print("  Even /usr/bin/true is refused: this process cannot run anything in /usr/bin.")
+        print("/core build links with rustc's own linker instead, which needs no gcc.")
 
 
 def _install_binary(built):
@@ -253,6 +299,22 @@ def _install_binary(built):
     print(f"Installed {BIN} ({size} KB)")
     print(binary_version() or "binary installed but would not run")
     return 0
+
+
+def _build_with_rust_lld(cargo, env):
+    """Link with rustc's own bundled rust-lld and its bundled startup objects,
+    against the system glibc. Needs no gcc at all, and the result runs here."""
+    print("Building with rustc's own linker instead (no gcc involved)...")
+    env = dict(env)
+    env.pop("RUSTFLAGS", None)
+    env["RUSTFLAGS"] = "-C link-self-contained=yes -C linker-flavor=ld.lld"
+    code, out = _run([cargo, "build", "--release", "--manifest-path", f"{RUST}/Cargo.toml"],
+                     timeout=1800, env=env)
+    built = f"{RUST}/target/release/homelab-core"
+    if code == 0 and os.path.isfile(built):
+        return built
+    print("Bundled-linker build FAILED:\n" + _summarize(out))
+    return None
 
 
 def _build_selfcontained(cargo, env):
@@ -274,7 +336,7 @@ def _build_selfcontained(cargo, env):
     code, out = _run([cargo, "build", "--release", "--target", "aarch64-unknown-linux-musl",
                       "--manifest-path", f"{RUST}/Cargo.toml"], timeout=1800, env=env)
     if code != 0:
-        print("Self-contained build FAILED:\n" + out.strip()[-900:])
+        print("Static build FAILED:\n" + _summarize(out))
         return None
     built = f"{RUST}/target/aarch64-unknown-linux-musl/release/homelab-core"
     return built if os.path.isfile(built) else None
@@ -306,19 +368,28 @@ def build():
         if code == 0 and os.path.isfile(candidate):
             built = candidate
         else:
-            print("Build with the system compiler FAILED:\n" + out.strip()[-900:])
+            print("Build with the system compiler FAILED:\n" + _summarize(out))
     else:
-        print("No C compiler can be run from this process. Candidates:")
-        for line in details:
+        print("No C compiler can be run from this process:")
+        for line in details[:3]:
             print("  " + line)
-        for line in file_facts(["/usr/bin/cc", "/usr/bin/gcc"]):
-            print("  " + line)
+        if len(details) > 3:
+            print(f"  (+{len(details) - 3} more candidates, same result)")
 
+    if not built:
+        built = _build_with_rust_lld(cargo, env)
     if not built:
         built = _build_selfcontained(cargo, env)
     if not built:
-        print("\nCould not produce a binary. Reinstalling the compiler once may fix it:")
-        print("  sudo apt install --reinstall -y gcc")
+        if not system_exec_works():
+            print("\nThis process cannot run anything in /usr/bin, which is why no compiler")
+            print("is available to it. Build once by hand over SSH (same result, no sandbox):")
+            print("  cd ~/secure-pi-bot/src/lib/pi-bot/rust && ~/.cargo/bin/cargo build --release")
+            print("  cp target/release/homelab-core ~/secure-pi-bot/bin/homelab-core")
+            print("Then /core install takes it from there and hands it the jobs.")
+        else:
+            print("\nCould not produce a binary. Reinstalling the compiler once may fix it:")
+            print("  sudo apt install --reinstall -y gcc")
         return 1
 
     return _install_binary(built)
