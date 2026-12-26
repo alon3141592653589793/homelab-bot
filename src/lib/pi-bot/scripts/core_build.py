@@ -80,17 +80,45 @@ def _cargo_env():
     return env
 
 
-def find_compiler():
-    """Locate a C linker without trusting PATH alone."""
-    for name in ("cc", "gcc", "clang"):
-        found = shutil.which(name)
-        if found:
-            return found
-        for directory in ("/usr/bin", "/bin", "/usr/local/bin"):
-            path = os.path.join(directory, name)
-            if os.path.isfile(path) and os.access(path, os.X_OK):
-                return path
+LINKERS = ("gcc", "cc", "clang", "aarch64-linux-gnu-gcc", "arm-linux-gnueabihf-gcc")
+
+
+def find_compiler(details=None):
+    """Return a linker that ACTUALLY runs.
+
+    which() and os.access() can both say no when the file is fine, and say yes
+    when it is not (a dangling alternative, a noexec mount, a wrong mode), so
+    every candidate is executed for real and the first one that runs wins."""
+    seen = set()
+    for name in LINKERS:
+        for path in (shutil.which(name), f"/usr/bin/{name}", f"/bin/{name}", f"/usr/local/bin/{name}"):
+            if not path or path in seen:
+                continue
+            seen.add(path)
+            try:
+                r = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=20)
+            except FileNotFoundError:
+                note = "missing"
+            except PermissionError:
+                note = "PERMISSION DENIED (not executable, or on a noexec mount)"
+            except Exception as e:
+                note = str(e)
+            else:
+                if r.returncode == 0:
+                    return path
+                note = f"exited {r.returncode}"
+            if details is not None:
+                details.append(f"{path}: {note}")
     return None
+
+
+def file_facts(paths):
+    """Modes/owners, so a broken linker is visible instead of guessed at."""
+    lines = []
+    for path in paths:
+        code, out = _run(["stat", "-c", "%A %U:%G %n", path], timeout=10)
+        lines.append(out.strip() if code == 0 else f"{path}: absent")
+    return lines
 
 
 def install_rust():
@@ -177,7 +205,9 @@ def status():
     print(f"  source   : {RUST} {'ok' if os.path.isdir(RUST) else 'MISSING -- /sync first'}")
     print(f"  cargo    : {cargo or 'not installed'}")
     print(f"  rustc    : {rustc or 'not installed'}")
-    print(f"  linker   : {find_compiler() or 'not found (needs build-essential)'}")
+    details = []
+    linker = find_compiler(details)
+    print(f"  linker   : {linker or 'no working C linker'}")
     version = binary_version()
     print(f"  binary   : {BIN} {'-- ' + version if version else '(not built yet)'}")
 
@@ -202,6 +232,16 @@ def status():
     print(f"  delegated: {count} python scripts reachable via 'homelab-core run <script>'")
     if not cargo:
         print("\nRust is not installed yet. /core build installs it once by itself, then builds.")
+    elif not linker:
+        print("\nNo linker runs from this process. Candidates:")
+        for line in details:
+            print("  " + line)
+        for line in file_facts(["/usr/bin/cc", "/usr/bin/gcc"]):
+            print("  " + line)
+        code_m, mounts = _run(["findmnt", "-no", "OPTIONS", "/"], timeout=10)
+        if code_m == 0:
+            print(f"  / mount options: {mounts.strip()}")
+        print("Fix once on the Pi:  sudo apt install --reinstall -y gcc")
 
 
 def build():
@@ -216,17 +256,31 @@ def build():
         if not cargo:
             return 1
 
-    if not find_compiler():
-        print("No C linker found in PATH or /usr/bin -- trying the build anyway.")
+    details = []
+    linker = find_compiler(details)
+    env = _cargo_env()
+    if linker:
+        env["RUSTFLAGS"] = (env.get("RUSTFLAGS", "") + f" -C linker={linker}").strip()
+        print(f"Linker: {linker}")
+    else:
+        print("No C linker runs from here -- trying the build anyway. Candidates:")
+        for line in details:
+            print("  " + line)
 
     print("Building homelab-core (no crates, so this is quick)...")
     code, out = _run([cargo, "build", "--release", "--manifest-path", f"{RUST}/Cargo.toml"],
-                     timeout=1800, env=_cargo_env())
+                     timeout=1800, env=env)
     if code != 0:
-        print("Build FAILED:\n" + out.strip()[-1500:])
+        print("Build FAILED:\n" + out.strip()[-1200:])
         low = out.lower()
-        if "linker" in low or "cc not found" in low or "failed to run custom build" in low:
-            print("\nThe linker is missing. Install it once:  sudo apt install -y build-essential")
+        if "linker" in low or "cc" in low:
+            print("\nLinker check:")
+            for line in file_facts(["/usr/bin/cc", "/usr/bin/gcc", "/usr/bin/clang"]):
+                print("  " + line)
+            code_m, mounts = _run(["findmnt", "-no", "OPTIONS", "/"], timeout=10)
+            if code_m == 0:
+                print(f"  / mount options: {mounts.strip()}")
+            print("Fix once on the Pi:  sudo apt install --reinstall -y gcc")
         return code
 
     built = f"{RUST}/target/release/homelab-core"
