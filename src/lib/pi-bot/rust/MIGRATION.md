@@ -54,6 +54,11 @@ Install / roll back, one command each:
 `/core install` again — it is idempotent and keeps a backup at
 `~/secure-pi-bot/.crontab.bak`.
 
+The first `/core build` installs the Rust toolchain itself when it is missing
+(minimal profile into `~/.cargo`, no sudo, a few minutes on a Pi), so there is no
+manual setup step. It needs `curl` and a linker (`gcc`); both are already on the
+Pi, and the script names the exact `apt install` line if either is absent.
+
 Build/install by hand:
 
 ```

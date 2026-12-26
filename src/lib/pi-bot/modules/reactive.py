@@ -192,7 +192,7 @@ HELP_SECTIONS = [
     ]),
     ("Core (Rust)", [
         ("/core", "Rust core status (binary, daemon heartbeat, cron ownership)"),
-        ("/core build", "Build + install the Rust core on the Pi (no crates, fast)"),
+        ("/core build", "Build + install the Rust core (installs Rust once if missing)"),
         ("/core install", "Build, then hand the periodic jobs to the resident daemon"),
         ("/core uninstall", "Stop the daemon and give the jobs back to cron"),
     ]),

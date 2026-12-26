@@ -54,14 +54,54 @@ def cargo_path():
     return None
 
 
-def _run(cmd, timeout=600):
+RUSTUP_URL = "https://sh.rustup.rs"
+CARGO_BIN_DIR = os.path.expanduser("~/.cargo/bin")
+
+
+def _run(cmd, timeout=600, env=None):
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
         return r.returncode, (r.stdout or "") + (r.stderr or "")
     except FileNotFoundError:
         return 127, f"not found: {cmd[0]}"
     except subprocess.TimeoutExpired:
         return 124, "timed out"
+
+
+def _cargo_env():
+    """~/.cargo/bin is not on PATH for a cron/bot process, so add it here."""
+    env = dict(os.environ)
+    env["PATH"] = CARGO_BIN_DIR + ":" + env.get("PATH", "")
+    return env
+
+
+def install_rust():
+    """One-time toolchain install into ~/.cargo -- no sudo, no shell profiles."""
+    if not shutil.which("curl"):
+        print("curl is missing. Install it once:  sudo apt install -y curl")
+        return False
+    print("Rust toolchain not found -- installing it now (one time, no sudo,")
+    print("minimal profile; a few minutes on a Pi)...")
+    os.makedirs(SHM, exist_ok=True)
+    installer = f"{SHM}/rustup-init.sh"  # RAM, not the SD card
+    code, out = _run(["curl", "--proto", "=https", "--tlsv1.2", "-sSf",
+                      "-o", installer, RUSTUP_URL], timeout=180)
+    if code != 0:
+        print("Could not download the Rust installer:\n" + out.strip()[-800:])
+        return False
+    code, out = _run(["sh", installer, "-y", "--profile", "minimal", "--no-modify-path"], timeout=1500)
+    try:
+        os.remove(installer)
+    except OSError:
+        pass
+    if code != 0:
+        print("Rust installer FAILED:\n" + out.strip()[-1200:])
+        return False
+    if not cargo_path():
+        print("Installer finished but cargo is still missing under ~/.cargo/bin.")
+        return False
+    print("Rust toolchain installed.")
+    return True
 
 
 def binary_version():
@@ -142,9 +182,7 @@ def status():
         count = len([f for f in os.listdir(SCRIPTS) if f.endswith(".py")])
     print(f"  delegated: {count} python scripts reachable via 'homelab-core run <script>'")
     if not cargo:
-        print("\nTo build: install Rust once with")
-        print("  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal")
-        print("then /core build")
+        print("\nRust is not installed yet. /core build installs it once by itself, then builds.")
 
 
 def build():
@@ -153,14 +191,19 @@ def build():
         return 1
     cargo = cargo_path()
     if not cargo:
-        print("cargo not installed. One-time, on the Pi:")
-        print("  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal")
-        print("  source $HOME/.cargo/env")
-        print("then /core build")
+        if not install_rust():
+            return 1
+        cargo = cargo_path()
+        if not cargo:
+            return 1
+
+    if not (shutil.which("cc") or shutil.which("gcc")):
+        print("No C compiler for linking. Install it once:  sudo apt install -y build-essential")
         return 1
 
     print("Building homelab-core (no crates, so this is quick)...")
-    code, out = _run([cargo, "build", "--release", "--manifest-path", f"{RUST}/Cargo.toml"], timeout=1800)
+    code, out = _run([cargo, "build", "--release", "--manifest-path", f"{RUST}/Cargo.toml"],
+                     timeout=1800, env=_cargo_env())
     if code != 0:
         print("Build FAILED:\n" + out.strip()[-1500:])
         return code
