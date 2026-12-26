@@ -69,10 +69,28 @@ def _run(cmd, timeout=600, env=None):
 
 
 def _cargo_env():
-    """~/.cargo/bin is not on PATH for a cron/bot process, so add it here."""
+    """~/.cargo/bin is not on PATH for a cron/bot process, and cron's PATH is
+    minimal, so give the build the standard system dirs too."""
     env = dict(os.environ)
-    env["PATH"] = CARGO_BIN_DIR + ":" + env.get("PATH", "")
+    parts = [CARGO_BIN_DIR] + env.get("PATH", "").split(":")
+    for d in ("/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"):
+        if d not in parts:
+            parts.append(d)
+    env["PATH"] = ":".join(p for p in parts if p)
     return env
+
+
+def find_compiler():
+    """Locate a C linker without trusting PATH alone."""
+    for name in ("cc", "gcc", "clang"):
+        found = shutil.which(name)
+        if found:
+            return found
+        for directory in ("/usr/bin", "/bin", "/usr/local/bin"):
+            path = os.path.join(directory, name)
+            if os.path.isfile(path) and os.access(path, os.X_OK):
+                return path
+    return None
 
 
 def install_rust():
@@ -159,6 +177,7 @@ def status():
     print(f"  source   : {RUST} {'ok' if os.path.isdir(RUST) else 'MISSING -- /sync first'}")
     print(f"  cargo    : {cargo or 'not installed'}")
     print(f"  rustc    : {rustc or 'not installed'}")
+    print(f"  linker   : {find_compiler() or 'not found (needs build-essential)'}")
     version = binary_version()
     print(f"  binary   : {BIN} {'-- ' + version if version else '(not built yet)'}")
 
@@ -197,15 +216,17 @@ def build():
         if not cargo:
             return 1
 
-    if not (shutil.which("cc") or shutil.which("gcc")):
-        print("No C compiler for linking. Install it once:  sudo apt install -y build-essential")
-        return 1
+    if not find_compiler():
+        print("No C linker found in PATH or /usr/bin -- trying the build anyway.")
 
     print("Building homelab-core (no crates, so this is quick)...")
     code, out = _run([cargo, "build", "--release", "--manifest-path", f"{RUST}/Cargo.toml"],
                      timeout=1800, env=_cargo_env())
     if code != 0:
         print("Build FAILED:\n" + out.strip()[-1500:])
+        low = out.lower()
+        if "linker" in low or "cc not found" in low or "failed to run custom build" in low:
+            print("\nThe linker is missing. Install it once:  sudo apt install -y build-essential")
         return code
 
     built = f"{RUST}/target/release/homelab-core"
