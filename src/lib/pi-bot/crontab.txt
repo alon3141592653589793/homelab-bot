@@ -4,6 +4,12 @@
 # Auto-start the bot on boot (so /sync reboots bring it back up)
 @reboot cd /home/alon/secure-pi-bot && python3 main.py >> /dev/shm/pi-bot/main.log 2>&1
 
+# The frequent jobs further down (fan_logger, led_schedule, profile_scheduler,
+# ssh_logger, shabbat, net_scan_auto) can be owned by the Rust core's daemon
+# instead of one cron line each: /core install comments them out and runs one
+# process; /core uninstall puts them back. Pikud alerts and both watchdogs stay
+# here on purpose, so a problem in the daemon can never silence them.
+
 # Auto-start the Minecraft server on boot (only if ~/mc-server/start.sh exists)
 @reboot [ -x /home/alon/mc-server/start.sh ] && screen -dmS mc /home/alon/mc-server/start.sh >> /dev/shm/pi-bot/mc_autostart.log 2>&1
 

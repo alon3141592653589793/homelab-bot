@@ -2,24 +2,46 @@
 """Build / install the Rust core (homelab-core) on the Pi.
 
 The Rust source lives in the repo at src/lib/pi-bot/rust/ (pulled by /sync).
-This compiles it and installs the binary to ~/secure-pi-bot/bin/homelab-core.
-No crates are used, so the build needs no network and takes seconds on a Pi.
+This compiles it, installs the binary to ~/secure-pi-bot/bin/homelab-core and,
+on request, hands the frequent cron jobs to the resident daemon.
 
-  python3 core_build.py --status   # is it installed, which version
-  python3 core_build.py --build    # cargo build --release + install
+  python3 core_build.py --status            # binary, toolchain, daemon heartbeat
+  python3 core_build.py --build             # cargo build --release + install
+  python3 core_build.py --install-daemon    # build, then move the jobs into the daemon
+  python3 core_build.py --uninstall-daemon  # give the jobs back to cron
 
-Discord: /core  and  /core build
+Discord: /core, /core build, /core install, /core uninstall
 """
 import os
 import shutil
+import signal
 import subprocess
 import sys
+import time
 
 BOT = "/home/alon/secure-pi-bot"
 RUST = f"{BOT}/src/lib/pi-bot/rust"
 BIN_DIR = f"{BOT}/bin"
 BIN = f"{BIN_DIR}/homelab-core"
 SCRIPTS = f"{BOT}/scripts"
+SHM = "/dev/shm/pi-bot"
+HEARTBEAT = f"{SHM}/core_daemon.heartbeat"
+LOCK = f"{SHM}/core_daemon.lock"
+DAEMON_LOG = f"{SHM}/core_daemon.log"
+CRONTAB_BAK = f"{BOT}/.crontab.bak"
+
+# The jobs the daemon takes over. Anything safety-critical (pikud alerts) or
+# self-healing (the watchdogs) stays in cron on purpose.
+DAEMON_JOBS = (
+    "fan_logger.py",
+    "led_schedule.py",
+    "profile_scheduler.py",
+    "ssh_logger.py",
+    "shabbat.py",
+    "net_scan_auto.py",
+)
+DAEMON_MARK = "# [core] "
+DAEMON_LINE = f"@reboot {BIN} daemon >> {DAEMON_LOG} 2>&1"
 
 
 def cargo_path():
@@ -49,6 +71,46 @@ def binary_version():
     return out.strip() if code == 0 else "installed but not runnable"
 
 
+def read_crontab():
+    code, out = _run(["crontab", "-l"], timeout=15)
+    if code != 0:
+        return ""
+    return out
+
+
+def write_crontab(text):
+    try:
+        r = subprocess.run(["crontab", "-"], input=text, text=True, capture_output=True, timeout=15)
+    except Exception as e:
+        return False, str(e)
+    if r.returncode != 0:
+        return False, (r.stderr or "").strip() or "crontab rejected the file"
+    return True, ""
+
+
+def crontab_owners():
+    """Which of the daemon's jobs are still started from cron."""
+    active = []
+    for line in read_crontab().splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if any(job in stripped for job in DAEMON_JOBS):
+            active.append(stripped)
+    return active
+
+
+def daemon_heartbeat():
+    if not os.path.isfile(HEARTBEAT):
+        return None, []
+    age = int(time.time() - os.path.getmtime(HEARTBEAT))
+    try:
+        with open(HEARTBEAT) as f:
+            return age, f.read().strip().splitlines()
+    except OSError:
+        return age, []
+
+
 def status():
     cargo = cargo_path()
     rustc = shutil.which("rustc") or (os.path.expanduser("~/.cargo/bin/rustc")
@@ -59,6 +121,22 @@ def status():
     print(f"  rustc    : {rustc or 'not installed'}")
     version = binary_version()
     print(f"  binary   : {BIN} {'-- ' + version if version else '(not built yet)'}")
+
+    age, beat = daemon_heartbeat()
+    if age is None:
+        print("  daemon   : not running")
+    else:
+        state = "running" if age < 45 else "STALE heartbeat"
+        print(f"  daemon   : {state} (heartbeat {age}s old)")
+        for line in beat:
+            print(f"             {line}")
+
+    owners = crontab_owners()
+    if owners:
+        print(f"  cron     : {len(owners)} of the daemon's jobs still start from cron")
+    else:
+        print("  cron     : the daemon's jobs are not in cron (daemon owns them)")
+
     count = 0
     if os.path.isdir(SCRIPTS):
         count = len([f for f in os.listdir(SCRIPTS) if f.endswith(".py")])
@@ -101,8 +179,127 @@ def build():
     return 0
 
 
+def start_daemon():
+    os.makedirs(SHM, exist_ok=True)
+    out = open(DAEMON_LOG, "a")
+    try:
+        subprocess.Popen(
+            [BIN, "daemon"],
+            stdin=subprocess.DEVNULL,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    finally:
+        out.close()
+    time.sleep(2)
+    age, _ = daemon_heartbeat()
+    if age is None:
+        print(f"Daemon did not start -- see {DAEMON_LOG}")
+        return False
+    print(f"Daemon running (heartbeat {age}s old)")
+    return True
+
+
+def stop_daemon():
+    pid = None
+    try:
+        with open(LOCK) as f:
+            pid = int(f.read().strip())
+    except (OSError, ValueError):
+        pid = None
+    if pid:
+        try:
+            os.kill(pid, signal.SIGTERM)
+            time.sleep(1)
+            print(f"Stopped the daemon (pid {pid}).")
+        except ProcessLookupError:
+            print("The daemon was not running.")
+        except PermissionError as e:
+            print(f"Could not stop the daemon (pid {pid}): {e}")
+    try:
+        os.remove(LOCK)
+    except OSError:
+        pass
+
+
+def install_daemon():
+    if not os.path.isfile(BIN):
+        code = build()
+        if code != 0:
+            return code
+
+    current = read_crontab()
+    if current is None:
+        print("Could not read the crontab.")
+        return 1
+    try:
+        with open(CRONTAB_BAK, "w") as f:
+            f.write(current)
+    except OSError as e:
+        print(f"Could not back up the crontab: {e}")
+        return 1
+
+    lines = []
+    moved = 0
+    for line in current.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("@reboot") and "homelab-core" in stripped:
+            continue
+        if stripped.startswith(DAEMON_MARK.strip()):
+            lines.append(line)
+            continue
+        if not stripped.startswith("#") and any(job in stripped for job in DAEMON_JOBS):
+            lines.append(DAEMON_MARK + line)
+            moved += 1
+            continue
+        lines.append(line)
+
+    while lines and not lines[-1].strip():
+        lines.pop()
+    lines.append(DAEMON_LINE)
+
+    ok, err = write_crontab("\n".join(lines) + "\n")
+    if not ok:
+        print(f"Crontab not applied: {err}")
+        return 1
+
+    print(f"Moved {moved} cron job(s) into the daemon (backup: {CRONTAB_BAK}).")
+    print(f"Daemon starts on boot: {DAEMON_LINE}")
+    start_daemon()
+    print("\nNote: /sync re-applies the repo crontab. If it puts those lines back,")
+    print("run /core install again -- it is idempotent.")
+    return 0
+
+
+def uninstall_daemon():
+    stop_daemon()
+    current = read_crontab()
+    lines = []
+    for line in current.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("@reboot") and "homelab-core" in stripped:
+            continue
+        if stripped.startswith(DAEMON_MARK.strip()):
+            lines.append(line[len(DAEMON_MARK):])
+            continue
+        lines.append(line)
+
+    ok, err = write_crontab("\n".join(lines) + "\n")
+    if not ok:
+        print(f"Crontab not applied: {err}")
+        return 1
+    print("Cron owns the periodic jobs again (the daemon is stopped).")
+    return 0
+
+
 def main():
-    if "--build" in sys.argv[1:]:
+    args = sys.argv[1:]
+    if "--install-daemon" in args:
+        sys.exit(install_daemon())
+    if "--uninstall-daemon" in args:
+        sys.exit(uninstall_daemon())
+    if "--build" in args:
         sys.exit(build())
     status()
 

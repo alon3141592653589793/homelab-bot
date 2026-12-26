@@ -106,6 +106,12 @@ fn local_ip() -> Option<String> {
     socket.local_addr().ok().map(|addr| addr.ip().to_string())
 }
 
+/// Registry entry point: `homelab-core status`.
+pub fn cmd(_args: &[String]) -> i32 {
+    print();
+    0
+}
+
 pub fn print() {
     let mut rows: Vec<(&str, String)> = Vec::new();
 

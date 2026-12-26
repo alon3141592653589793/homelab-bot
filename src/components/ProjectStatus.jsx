@@ -1,4 +1,4 @@
-import { AlertTriangle, Wrench, FlaskConical, CircleAlert, Lightbulb, CheckCircle2, Archive } from "lucide-react";
+import { AlertTriangle, Wrench, FlaskConical, CircleAlert, Lightbulb, CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // Severity -> badge color (dark theme palette)
@@ -109,13 +109,10 @@ const UNTESTED = [
     detail: "Manual backups (mc-*) should never be rotated by the auto flow (mc-auto-*). Edge cases (mixed dirs, concurrent runs) untested.",
     sev: "untested",
   },
-];
-
-const PARKED = [
   {
-    title: "Rust core (homelab-core) — parked, not built",
-    detail: "Source, build helper and migration plan are in the repo and harmless: nothing on the Pi uses them until built. Building needs a one-time Rust toolchain install (rustup) plus /core build, so it's parked until it's worth the effort. /core only reports the missing toolchain. Phase 1, if resumed, is folding the six per-minute cron scripts into one resident daemon.",
-    sev: "parked",
+    title: "Rust core v0.2 — registry + resident daemon",
+    detail: "The core is now registry-driven (a command is one table row, help is generated from it) and ships a resident daemon that owns fan_logger, led_schedule, profile_scheduler, ssh_logger, shabbat and net_scan_auto from one process, with a /dev/shm heartbeat, a pid lock and one capped job log. Written but not yet built on the Pi: /core build, then /core install to hand the jobs over (pikud alerts and both watchdogs deliberately stay in cron). /core uninstall rolls it back.",
+    sev: "untested",
   },
 ];
 
@@ -162,8 +159,7 @@ export default function ProjectStatus() {
     KNOWN_ISSUES.length +
     NOT_IMPLEMENTED.length +
     UNTESTED.length +
-    FUTURE_IDEAS.length +
-    PARKED.length;
+    FUTURE_IDEAS.length;
   return (
     <div className="flex-1 overflow-auto bg-[#0d1117]">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-8">
@@ -176,7 +172,7 @@ export default function ProjectStatus() {
             </h1>
           </div>
           <p className="text-[#8b949e] text-xs font-mono">
-            {total} tracked items — what's verified on the Pi, known issues, features not fully implemented, unverified / untested changes, future ideas, and parked work.
+            {total} tracked items — what's verified on the Pi, known issues, features not fully implemented, unverified / untested changes, and future ideas.
           </p>
         </div>
 
@@ -209,12 +205,6 @@ export default function ProjectStatus() {
           title="Future Ideas"
           accent="text-[#d29922]"
           items={FUTURE_IDEAS}
-        />
-        <Section
-          icon={Archive}
-          title="Parked"
-          accent="text-[#8b949e]"
-          items={PARKED}
         />
       </div>
     </div>

@@ -6,7 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-fn scripts_dir() -> Option<PathBuf> {
+pub(crate) fn scripts_dir() -> Option<PathBuf> {
     if let Ok(custom) = env::var("HOMELAB_SCRIPTS") {
         let path = PathBuf::from(custom);
         if path.is_dir() {
@@ -30,6 +30,17 @@ fn scripts_dir() -> Option<PathBuf> {
     } else {
         None
     }
+}
+
+/// Registry entry point: `homelab-core run <script> [args...]`.
+pub fn cmd(args: &[String]) -> i32 {
+    run(args)
+}
+
+/// Registry entry point: `homelab-core scripts`.
+pub fn scripts_cmd(_args: &[String]) -> i32 {
+    list();
+    0
 }
 
 pub fn run(args: &[String]) -> i32 {

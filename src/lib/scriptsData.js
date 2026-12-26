@@ -58,6 +58,7 @@ import coreBuildPy from "pi-bot:scripts/core_build.py";
 import coreMainRs from "pi-bot:rust/src/main.rs";
 import coreStatusRs from "pi-bot:rust/src/status.rs";
 import coreDelegateRs from "pi-bot:rust/src/delegate.rs";
+import coreDaemonRs from "pi-bot:rust/src/daemon.rs";
 import wireguardSetupPy from "pi-bot:scripts/wireguard_setup.py";
 import piDeployPy from "pi-bot:scripts/pi_deploy.py";
 import deployInfoPy from "pi-bot:scripts/deploy_info.py";
@@ -545,6 +546,14 @@ const scripts = [
     description: "The migration bridge: 'homelab-core run <script>' executes scripts/<script>.py through python3 with the same output, so unported commands keep working while they move to Rust one at a time.",
     tags: ["rust", "core", "bridge", "python", "migration"],
     code: coreDelegateRs,
+  },
+  {
+    id: "core-daemon",
+    filename: "homelab-core (daemon.rs)",
+    path: "~/secure-pi-bot/src/lib/pi-bot/rust/src/daemon.rs",
+    description: "Resident scheduler: one process owns the frequent periodic jobs (fan_logger, led_schedule, profile_scheduler, ssh_logger, shabbat, net_scan_auto) instead of one cron line and one interpreter start-up each. Writes a heartbeat to /dev/shm, refuses to start twice, keeps each job's output in one capped RAM log. Jobs are a table (JOBS) — adding one is a single line.",
+    tags: ["rust", "core", "daemon", "scheduler", "cron", "performance"],
+    code: coreDaemonRs,
   },
   {
     id: "wireguard-setup",

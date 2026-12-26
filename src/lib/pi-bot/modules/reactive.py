@@ -191,8 +191,10 @@ HELP_SECTIONS = [
         ("/aimemory clear", "Wipe the AI memory"),
     ]),
     ("Core (Rust)", [
-        ("/core", "Rust core status (source, cargo, installed binary)"),
+        ("/core", "Rust core status (binary, daemon heartbeat, cron ownership)"),
         ("/core build", "Build + install the Rust core on the Pi (no crates, fast)"),
+        ("/core install", "Build, then hand the periodic jobs to the resident daemon"),
+        ("/core uninstall", "Stop the daemon and give the jobs back to cron"),
     ]),
     ("Advanced", [
         ("/aidebug <question>", "Conversational AI diagnostic (via the /llm gateway)"),
@@ -515,6 +517,12 @@ async def handle_reactive_command(client, message):
 
     elif content == "/core build":
         await run_script(message, "core_build.py", "Building the Rust core on the Pi (first build is the slow one)...", args=["--build"], timeout=1800)
+
+    elif content == "/core install":
+        await run_script(message, "core_build.py", "Building the core and moving the periodic jobs into its daemon...", args=["--install-daemon"], timeout=1800)
+
+    elif content == "/core uninstall":
+        await run_script(message, "core_build.py", "Stopping the daemon and returning the jobs to cron...", args=["--uninstall-daemon"], timeout=120)
 
     elif content == "/help":
         help_text = _render_help()
