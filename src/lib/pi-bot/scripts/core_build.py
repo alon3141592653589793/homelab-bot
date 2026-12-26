@@ -12,6 +12,7 @@ on request, hands the frequent cron jobs to the resident daemon.
 
 Discord: /core, /core build, /core install, /core uninstall
 """
+import glob
 import os
 import shutil
 import signal
@@ -51,6 +52,36 @@ def cargo_path():
     for candidate in (os.path.expanduser("~/.cargo/bin/cargo"), "/usr/local/cargo/bin/cargo"):
         if os.path.isfile(candidate):
             return candidate
+    return None
+
+
+def rustc_path():
+    found = shutil.which("rustc")
+    if found:
+        return found
+    for candidate in (os.path.expanduser("~/.cargo/bin/rustc"), "/usr/local/cargo/bin/rustc"):
+        if os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+def rust_lld():
+    """The linker rustc ships inside its own toolchain.
+
+    -C linker-flavor=ld.lld alone only makes rustc look for a program named
+    `lld` on PATH, which rustup does not install, so its path is named here."""
+    rustc = rustc_path()
+    if not rustc:
+        return None
+    code, out = _run([rustc, "--print", "sysroot"], timeout=20)
+    if code != 0:
+        return None
+    roots = [l.strip() for l in out.splitlines() if l.strip().startswith("/")]
+    if not roots:
+        return None
+    for hit in sorted(glob.glob(os.path.join(roots[-1], "lib", "rustlib", "*", "bin", "rust-lld"))):
+        if os.path.isfile(hit):
+            return hit
     return None
 
 
@@ -256,6 +287,8 @@ def status():
     details = []
     linker = find_compiler(details)
     print(f"  linker   : {linker or 'no working C linker'}")
+    lld = rust_lld()
+    print(f"  bundled  : {lld or 'rust-lld not found in the toolchain'}")
     version = binary_version()
     print(f"  binary   : {BIN} {'-- ' + version if version else '(not built yet)'}")
 
@@ -288,7 +321,9 @@ def status():
             print(f"  (+{len(details) - 3} more candidates, same result)")
         if not system_exec_works():
             print("  Even /usr/bin/true is refused: this process cannot run anything in /usr/bin.")
-        print("/core build links with rustc's own linker instead, which needs no gcc.")
+        print("/core build links with rustc's own bundled linker instead (no gcc).")
+        if not lld:
+            print("It is missing from the toolchain here, so build once over SSH.")
 
 
 def _install_binary(built):
@@ -304,13 +339,17 @@ def _install_binary(built):
 def _build_with_rust_lld(cargo, env):
     """Link with rustc's own bundled rust-lld against the system glibc.
 
-    linker-flavor=ld.lld is what makes rustc call its own rust-lld instead of
-    `cc`; the startup objects and libc are ordinary files it reads, so nothing
-    has to be executable for this to work."""
+    rustc is pointed at its own rust-lld instead of `cc`; the startup objects
+    and libc are ordinary files it reads, so nothing has to be executable for
+    this to work."""
+    lld = rust_lld()
+    if not lld:
+        print("The toolchain ships no rust-lld -- skipping the bundled-linker build.")
+        return None
     print("Building with rustc's own linker instead (no gcc involved)...")
     env = dict(env)
     env.pop("RUSTFLAGS", None)
-    env["RUSTFLAGS"] = "-C linker-flavor=ld.lld"
+    env["RUSTFLAGS"] = f"-C linker={lld} -C linker-flavor=ld.lld"
     code, out = _run([cargo, "build", "--release", "--manifest-path", f"{RUST}/Cargo.toml"],
                      timeout=1800, env=env)
     built = f"{RUST}/target/release/homelab-core"
@@ -329,13 +368,17 @@ def _build_selfcontained(cargo, env):
     if not rustup or not os.path.isfile(rustup):
         print("rustup is missing, so the self-contained build is not available.")
         return None
+    lld = rust_lld()
+    if not lld:
+        print("The toolchain ships no rust-lld, so the static build is not available.")
+        return None
     print("Building a static binary instead (rustc's bundled linker, no gcc)...")
     code, out = _run([rustup, "target", "add", "aarch64-unknown-linux-musl"], timeout=900, env=env)
     if code != 0:
         print("Could not add the static target:\n" + _summarize(out))
         return None
     env.pop("RUSTFLAGS", None)
-    env["RUSTFLAGS"] = "-C linker-flavor=ld.lld"
+    env["RUSTFLAGS"] = f"-C linker={lld} -C linker-flavor=ld.lld"
     code, out = _run([cargo, "build", "--release", "--target", "aarch64-unknown-linux-musl",
                       "--manifest-path", f"{RUST}/Cargo.toml"], timeout=1800, env=env)
     if code != 0:

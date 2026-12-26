@@ -15,14 +15,22 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEPS = os.path.join(os.path.dirname(HERE), "dependencies.txt")
+# /sync mirrors scripts/ into ~/secure-pi-bot but not this file, which stays in
+# the repo checkout (src/lib/pi-bot/dependencies.txt), so both are checked.
+DEPS_CANDIDATES = (
+    os.path.join(os.path.dirname(HERE), "dependencies.txt"),
+    os.path.join(os.path.dirname(HERE), "src", "lib", "pi-bot", "dependencies.txt"),
+)
 PIP = "pip3 install --user --break-system-packages"
 
 
 def load():
+    path = next((p for p in DEPS_CANDIDATES if os.path.isfile(p)), None)
+    if not path:
+        return None
     items = []
     try:
-        with open(DEPS) as f:
+        with open(path) as f:
             for line in f:
                 line = line.strip()
                 if not line or line.startswith("#"):
