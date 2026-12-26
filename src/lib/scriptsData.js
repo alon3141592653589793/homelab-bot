@@ -80,6 +80,8 @@ import piDeployRootSh from "pi-bot:root/pi_deploy_root.sh";
 
 import crontabTxt from "pi-bot:crontab.txt";
 import deployManifestTxt from "pi-bot:deploy_manifest.txt";
+import depsCheckPy from "pi-bot:scripts/deps_check.py";
+import dependenciesTxt from "pi-bot:dependencies.txt";
 import setupNotesTxt from "pi-bot:setup-notes.txt";
 
 const scripts = [
@@ -658,6 +660,22 @@ const scripts = [
     description: "List of files /sync installs OUTSIDE ~/secure-pi-bot (root-owned scripts + crontab). One '<src>\\t<target>' per line. Only files that CHANGED in the pull are reinstalled.",
     tags: ["deploy", "manifest", "config", "root", "reference"],
     code: deployManifestTxt,
+  },
+  {
+    id: "deps-check",
+    filename: "deps_check.py",
+    path: "~/secure-pi-bot/scripts/deps_check.py",
+    description: "Dependency check run automatically by /sync. Reads dependencies.txt and verifies every apt package, binary and python module; prints the exact install command for anything missing. Never installs anything (the bot has no sudo). Manual: python3 scripts/deps_check.py",
+    tags: ["deps", "deploy", "check", "discord"],
+    code: depsCheckPy,
+  },
+  {
+    id: "dependencies",
+    filename: "dependencies.txt",
+    path: "~/secure-pi-bot/src/lib/pi-bot/dependencies.txt",
+    description: "Every dependency the bot needs on the Pi, one '<kind>\\t<name>\\t<install-as>\\t<why>' per line: apt packages, binaries on PATH, and python modules. /sync checks this list.",
+    tags: ["deps", "reference", "config"],
+    code: dependenciesTxt,
   },
   {
     id: "crontab",

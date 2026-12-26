@@ -1,0 +1,43 @@
+# dependencies.txt -- everything the bot needs installed on the Pi.
+# /sync runs scripts/deps_check.py, which reads this file and reports anything
+# missing (with the exact install command). Manual: python3 scripts/deps_check.py
+#
+# One entry per line, tab-separated:
+#   <kind>  <name>  <install-as>  <what it is for>
+#     apt  = Debian package (checked with dpkg)
+#     cmd  = binary that must be on PATH
+#     py   = python3 module (checked by importing it)
+# <install-as> is what goes on the install line (pip name vs import name);
+# leave it empty when the name is the same.
+#
+# --- apt packages ----------------------------------------------------------
+apt	git	git	Pull the repo on /sync
+apt	curl	curl	Downloads (installer, releases, APIs)
+apt	screen	screen	Minecraft server console
+apt	nmap	nmap	/nmap network scan
+apt	fastfetch	fastfetch	/fastfetch summary
+apt	lynis	lynis	/lynis security audit
+apt	smartmontools	smartmontools	/diskhealth (smartctl)
+apt	tor	tor	/gofile tor downloads
+apt	wireguard-tools	wireguard-tools	#vpn WireGuard
+apt	python3-pip	python3-pip	Installing the python packages below
+#
+# --- binaries --------------------------------------------------------------
+cmd	python3	python3	The bot itself
+cmd	crontab	cron	Scheduled jobs
+cmd	systemctl	systemd	Service control / watchdogs
+cmd	vcgencmd		Pi temperature + voltage readings
+cmd	java		Minecraft server (needs JDK 25, Azul Zulu)
+cmd	node	nodejs	FreeLLMAPI gateway
+cmd	npm	npm	FreeLLMAPI gateway install
+cmd	playit		playit.gg tunnel for Minecraft
+cmd	ssh	openssh-client	Remote access
+cmd	tar	tar	Minecraft world backups
+#
+# --- python modules --------------------------------------------------------
+py	requests	requests	HTTP calls (Gemini, Gofile, APIs)
+py	psutil	psutil	CPU/RAM/temp metrics
+py	dotenv	python-dotenv	.env loading
+py	gspread	gspread	Google Sheets logging
+py	discord	discord.py	The Discord bot
+py	socks	PySocks	Proxy pool (SOCKS)

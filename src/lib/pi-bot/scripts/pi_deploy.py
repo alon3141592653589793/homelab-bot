@@ -240,6 +240,15 @@ def main():
             n += 1
     print(str(n) + " runtime file(s) changed.")
 
+    # Dependency check: report anything the scripts need that isn't installed.
+    # Never fatal -- a missing package is listed with its install command.
+    deps = os.path.join(REPO_DIR, "scripts", "deps_check.py")
+    if os.path.isfile(deps):
+        r = subprocess.run(["python3", "-u", deps], capture_output=True, text=True, timeout=180)
+        print((r.stdout or "").strip() or "(no dependency report)")
+    else:
+        print("deps_check.py not found -- skipping the dependency check.")
+
     # install root-owned files from manifest (only those changed in the pull)
     manifest = load_manifest()
     changed_set = set(changed)
