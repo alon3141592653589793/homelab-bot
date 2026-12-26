@@ -37,3 +37,7 @@ base44/.app.jsonc
 /main.py
 /scripts/
 /modules/
+/bin/
+
+# Rust build artifacts (the binary is built on the Pi by /core build)
+src/lib/pi-bot/rust/target/

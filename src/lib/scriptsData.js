@@ -54,6 +54,10 @@ import updateBotStatusPy from "pi-bot:scripts/update_bot_status.py";
 import gofileMirrorPy from "pi-bot:scripts/gofile_mirror.py";
 import gofileKeepalivePy from "pi-bot:scripts/gofile_keepalive.py";
 import shabbatPy from "pi-bot:scripts/shabbat.py";
+import coreBuildPy from "pi-bot:scripts/core_build.py";
+import coreMainRs from "pi-bot:rust/src/main.rs";
+import coreStatusRs from "pi-bot:rust/src/status.rs";
+import coreDelegateRs from "pi-bot:rust/src/delegate.rs";
 import wireguardSetupPy from "pi-bot:scripts/wireguard_setup.py";
 import piDeployPy from "pi-bot:scripts/pi_deploy.py";
 import deployInfoPy from "pi-bot:scripts/deploy_info.py";
@@ -509,6 +513,38 @@ const scripts = [
     description: "Weekly Shabbat candle-lighting + Havdalah times for Ramat Gan from the Hebcal API (no key). Cron runs hourly and self-gates: the post goes out Friday 09:00 once per week, and catches up at the next hour if the Pi was off at 09:00 (skipped once candle lighting has passed). /shabbat on|off toggles it, /shabbat now posts immediately, /shabbat shows whether this week already went out.",
     tags: ["shabbat", "alerts", "discord", "cron", "israel"],
     code: shabbatPy,
+  },
+  {
+    id: "core-build",
+    filename: "core_build.py",
+    path: "~/secure-pi-bot/scripts/core_build.py",
+    description: "/core — builds and installs the Rust core (homelab-core) on the Pi from the repo's rust/ folder, or reports whether cargo, the binary and the scripts are in place. No crates, so the build needs no network.",
+    tags: ["rust", "core", "build", "cargo", "discord"],
+    code: coreBuildPy,
+  },
+  {
+    id: "core-main",
+    filename: "homelab-core (main.rs)",
+    path: "~/secure-pi-bot/src/lib/pi-bot/rust/src/main.rs",
+    description: "Rust core entry point: 'status' (native metrics), 'run <script>' (bridge to every Python script not ported yet), 'scripts', 'version', 'help'. Std only — no dependencies.",
+    tags: ["rust", "core", "cli", "bridge"],
+    code: coreMainRs,
+  },
+  {
+    id: "core-status",
+    filename: "homelab-core (status.rs)",
+    path: "~/secure-pi-bot/src/lib/pi-bot/rust/src/status.rs",
+    description: "Native system metrics for the Rust core: temp, CPU % (sampled /proc/stat), CPU freq, load, RAM, uptime and LAN IP — read from /proc and /sys, no psutil, no subprocesses.",
+    tags: ["rust", "core", "status", "metrics", "performance"],
+    code: coreStatusRs,
+  },
+  {
+    id: "core-delegate",
+    filename: "homelab-core (delegate.rs)",
+    path: "~/secure-pi-bot/src/lib/pi-bot/rust/src/delegate.rs",
+    description: "The migration bridge: 'homelab-core run <script>' executes scripts/<script>.py through python3 with the same output, so unported commands keep working while they move to Rust one at a time.",
+    tags: ["rust", "core", "bridge", "python", "migration"],
+    code: coreDelegateRs,
   },
   {
     id: "wireguard-setup",

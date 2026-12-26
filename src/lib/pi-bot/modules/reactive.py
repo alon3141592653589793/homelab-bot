@@ -190,6 +190,10 @@ HELP_SECTIONS = [
         ("/aimemory", "Show the AI's saved notes (facts, issues, fixes)"),
         ("/aimemory clear", "Wipe the AI memory"),
     ]),
+    ("Core (Rust)", [
+        ("/core", "Rust core status (source, cargo, installed binary)"),
+        ("/core build", "Build + install the Rust core on the Pi (no crates, fast)"),
+    ]),
     ("Advanced", [
         ("/aidebug <question>", "Conversational AI diagnostic (via the /llm gateway)"),
         ("/sync", "Pull latest from the repo, update Minecraft, reboot"),
@@ -505,6 +509,12 @@ async def handle_reactive_command(client, message):
 
     elif content == "/logs" or raw.lower().startswith("/logs "):
         await run_script(message, "log_tail.py", "", args=raw.split()[1:], timeout=15)
+
+    elif content == "/core":
+        await run_script(message, "core_build.py", "", args=["--status"], timeout=15)
+
+    elif content == "/core build":
+        await run_script(message, "core_build.py", "Building the Rust core on the Pi (first build is the slow one)...", args=["--build"], timeout=1800)
 
     elif content == "/help":
         help_text = _render_help()

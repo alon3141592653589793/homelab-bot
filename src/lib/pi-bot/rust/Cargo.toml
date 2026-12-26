@@ -1,0 +1,20 @@
+[package]
+name = "homelab-core"
+version = "0.1.0"
+edition = "2021"
+description = "HomeLab Pi bot core: fast native commands, one delegation bridge to the Python scripts."
+
+[[bin]]
+name = "homelab-core"
+path = "src/main.rs"
+
+# No dependencies on purpose: `cargo build` needs no network and no crate
+# downloads, so a first build on the Pi takes seconds and uses little RAM.
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
