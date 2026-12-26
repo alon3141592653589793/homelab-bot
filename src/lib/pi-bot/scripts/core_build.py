@@ -42,10 +42,7 @@ DAEMON_JOBS = (
     "net_scan_auto.py",
 )
 DAEMON_MARK = "# [core] "
-# Started through core_boot.py, never directly: /dev/shm is a fresh tmpfs on
-# every boot, so a cron line redirecting into /dev/shm/pi-bot dies with
-# "Directory nonexistent" before the daemon runs, and cron says nothing.
-DAEMON_LINE = f"@reboot python3 {SCRIPTS}/core_boot.py"
+DAEMON_LINE = f"@reboot {BIN} daemon >> {DAEMON_LOG} 2>&1"
 
 
 def cargo_path():
@@ -310,10 +307,6 @@ def status():
     else:
         print("  cron     : the daemon's jobs are not in cron (daemon owns them)")
 
-    boot = [l.strip() for l in read_crontab().splitlines()
-            if l.strip().startswith("@reboot") and ("core_boot.py" in l or "homelab-core" in l)]
-    print(f"  boot     : {boot[0] if boot else 'NOT set -- it will not start on its own'}")
-
     count = 0
     if os.path.isdir(SCRIPTS):
         count = len([f for f in os.listdir(SCRIPTS) if f.endswith(".py")])
@@ -511,7 +504,7 @@ def install_daemon():
     moved = 0
     for line in current.splitlines():
         stripped = line.strip()
-        if stripped.startswith("@reboot") and ("homelab-core" in stripped or "core_boot.py" in stripped):
+        if stripped.startswith("@reboot") and "homelab-core" in stripped:
             continue
         if stripped.startswith(DAEMON_MARK.strip()):
             lines.append(line)
@@ -533,7 +526,6 @@ def install_daemon():
 
     print(f"Moved {moved} cron job(s) into the daemon (backup: {CRONTAB_BAK}).")
     print(f"Daemon starts on boot: {DAEMON_LINE}")
-    print("Boot attempts are logged on the SD card: /logs core_boot.log")
     start_daemon()
     print("\nNote: /sync re-applies the repo crontab. If it puts those lines back,")
     print("run /core install again -- it is idempotent.")
@@ -546,7 +538,7 @@ def uninstall_daemon():
     lines = []
     for line in current.splitlines():
         stripped = line.strip()
-        if stripped.startswith("@reboot") and ("homelab-core" in stripped or "core_boot.py" in stripped):
+        if stripped.startswith("@reboot") and "homelab-core" in stripped:
             continue
         if stripped.startswith(DAEMON_MARK.strip()):
             lines.append(line[len(DAEMON_MARK):])
