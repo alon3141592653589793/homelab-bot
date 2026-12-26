@@ -55,6 +55,7 @@ import gofileMirrorPy from "pi-bot:scripts/gofile_mirror.py";
 import gofileKeepalivePy from "pi-bot:scripts/gofile_keepalive.py";
 import shabbatPy from "pi-bot:scripts/shabbat.py";
 import coreBuildPy from "pi-bot:scripts/core_build.py";
+import coreBootPy from "pi-bot:scripts/core_boot.py";
 import coreMainRs from "pi-bot:rust/src/main.rs";
 import coreStatusRs from "pi-bot:rust/src/status.rs";
 import coreDelegateRs from "pi-bot:rust/src/delegate.rs";
@@ -524,6 +525,14 @@ const scripts = [
     description: "/core — builds and installs the Rust core (homelab-core) on the Pi from the repo's rust/ folder, or reports whether cargo, the binary and the scripts are in place. No crates, so the build needs no network.",
     tags: ["rust", "core", "build", "cargo", "discord"],
     code: coreBuildPy,
+  },
+  {
+    id: "core-boot",
+    filename: "core_boot.py",
+    path: "~/secure-pi-bot/scripts/core_boot.py",
+    description: "Boot launcher for the Rust core's daemon, run from cron at @reboot. Creates /dev/shm/pi-bot first (it is wiped every boot, which made a plain log redirect fail and killed the start silently), records the attempt in logs/core_boot.log on the SD card, and skips starting a second daemon.",
+    tags: ["rust", "core", "boot", "cron", "daemon"],
+    code: coreBootPy,
   },
   {
     id: "core-main",
