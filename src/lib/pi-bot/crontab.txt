@@ -10,6 +10,12 @@
 # process; /core uninstall puts them back. Pikud alerts and both watchdogs stay
 # here on purpose, so a problem in the daemon can never silence them.
 
+# Rust core daemon keep-alive (every 2 min). Starts the daemon when its
+# heartbeat in /dev/shm is older than 60s, so it comes back by itself after a
+# reboot or a crash instead of waiting for /core install. /core install adds
+# this line too; both are idempotent.
+*/2 * * * * python3 /home/alon/secure-pi-bot/scripts/core_keepalive.py >> /dev/shm/pi-bot/core_keepalive.log 2>&1
+
 # Auto-start the Minecraft server on boot (only if ~/mc-server/start.sh exists)
 @reboot [ -x /home/alon/mc-server/start.sh ] && screen -dmS mc /home/alon/mc-server/start.sh >> /dev/shm/pi-bot/mc_autostart.log 2>&1
 

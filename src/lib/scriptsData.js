@@ -55,6 +55,7 @@ import gofileMirrorPy from "pi-bot:scripts/gofile_mirror.py";
 import gofileKeepalivePy from "pi-bot:scripts/gofile_keepalive.py";
 import shabbatPy from "pi-bot:scripts/shabbat.py";
 import coreBuildPy from "pi-bot:scripts/core_build.py";
+import coreKeepalivePy from "pi-bot:scripts/core_keepalive.py";
 import coreMainRs from "pi-bot:rust/src/main.rs";
 import coreStatusRs from "pi-bot:rust/src/status.rs";
 import coreDelegateRs from "pi-bot:rust/src/delegate.rs";
@@ -524,6 +525,14 @@ const scripts = [
     description: "/core — builds and installs the Rust core (homelab-core) on the Pi from the repo's rust/ folder, or reports whether cargo, the binary and the scripts are in place. No crates, so the build needs no network.",
     tags: ["rust", "core", "build", "cargo", "discord"],
     code: coreBuildPy,
+  },
+  {
+    id: "core-keepalive",
+    filename: "core_keepalive.py",
+    path: "~/secure-pi-bot/scripts/core_keepalive.py",
+    description: "Every-2-min cron safety net for the Rust core daemon. Reads the daemon's heartbeat in /dev/shm and, when it is older than 60s (crash, or a boot where @reboot never ran), clears the stale lock and starts the daemon detached. This is why the daemon comes back by itself after a reboot. --status only reports.",
+    tags: ["rust", "core", "daemon", "cron", "self-heal", "keepalive"],
+    code: coreKeepalivePy,
   },
   {
     id: "core-main",

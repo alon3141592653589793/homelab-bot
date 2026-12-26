@@ -305,6 +305,20 @@ def main():
                 except OSError:
                     pass
 
+    # crontab.txt is applied wholesale, which puts the daemon's jobs back in
+    # cron. Hand them to the daemon again (idempotent, and it also restores the
+    # keep-alive line) so one process still owns them. Never fatal: /sync must
+    # not die because of the Rust core.
+    core_build = os.path.join(REPO_DIR, "scripts", "core_build.py")
+    core_bin = os.path.join(REPO_DIR, "bin", "homelab-core")
+    if os.path.isfile(core_build) and os.path.isfile(core_bin):
+        r = subprocess.run(["python3", "-u", core_build, "--install-daemon"],
+                           capture_output=True, text=True, timeout=180)
+        out = (r.stdout or "").strip().splitlines()
+        print("Core daemon handoff: " + (out[-1] if out else "(no output)"))
+    else:
+        print("Core daemon not installed -- skipping the handoff.")
+
     # Auto-update the Minecraft server as part of /sync so the user never has
     # to run /mc update separately. Re-downloads the latest Paper + Geyser +
     # Floodgate; the reboot (or next boot) starts the new jar. Skipped on

@@ -43,6 +43,10 @@ DAEMON_JOBS = (
 )
 DAEMON_MARK = "# [core] "
 DAEMON_LINE = f"@reboot {BIN} daemon >> {DAEMON_LOG} 2>&1"
+# Cron starts the daemon again whenever its heartbeat goes stale, so a boot that
+# never ran @reboot (or a crash) still recovers without anyone touching the Pi.
+KEEPALIVE = f"{SCRIPTS}/core_keepalive.py"
+KEEPALIVE_LINE = f"*/2 * * * * python3 {KEEPALIVE} >> {SHM}/core_keepalive.log 2>&1"
 
 
 def cargo_path():
@@ -306,6 +310,10 @@ def status():
         print(f"  cron     : {len(owners)} of the daemon's jobs still start from cron")
     else:
         print("  cron     : the daemon's jobs are not in cron (daemon owns them)")
+    if any("core_keepalive.py" in line for line in read_crontab().splitlines()):
+        print("  keepalive: cron restarts the daemon within 2 min if it dies")
+    else:
+        print("  keepalive: NOT in cron -- /core install adds it")
 
     count = 0
     if os.path.isdir(SCRIPTS):
@@ -518,6 +526,8 @@ def install_daemon():
     while lines and not lines[-1].strip():
         lines.pop()
     lines.append(DAEMON_LINE)
+    if not any("core_keepalive.py" in line for line in lines):
+        lines.append(KEEPALIVE_LINE)
 
     ok, err = write_crontab("\n".join(lines) + "\n")
     if not ok:
@@ -539,6 +549,8 @@ def uninstall_daemon():
     for line in current.splitlines():
         stripped = line.strip()
         if stripped.startswith("@reboot") and "homelab-core" in stripped:
+            continue
+        if "core_keepalive.py" in stripped:
             continue
         if stripped.startswith(DAEMON_MARK.strip()):
             lines.append(line[len(DAEMON_MARK):])
