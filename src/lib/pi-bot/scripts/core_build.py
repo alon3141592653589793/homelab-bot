@@ -537,8 +537,8 @@ def install_daemon():
     print(f"Moved {moved} cron job(s) into the daemon (backup: {CRONTAB_BAK}).")
     print(f"Daemon starts on boot: {DAEMON_LINE}")
     start_daemon()
-    print("\nNote: /sync re-applies the repo crontab. If it puts those lines back,")
-    print("run /core install again -- it is idempotent.")
+    print("\n/sync re-applies the repo crontab and then hands these jobs back to")
+    print("the daemon by itself, so this only needs running once.")
     return 0
 
 
