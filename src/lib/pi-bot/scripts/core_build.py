@@ -242,6 +242,42 @@ def status():
         if code_m == 0:
             print(f"  / mount options: {mounts.strip()}")
         print("Fix once on the Pi:  sudo apt install --reinstall -y gcc")
+        print("Or just /core build -- it falls back to a static build that needs no gcc.")
+
+
+def _install_binary(built):
+    os.makedirs(BIN_DIR, exist_ok=True)
+    shutil.copy2(built, BIN)
+    os.chmod(BIN, 0o755)
+    size = os.path.getsize(BIN) // 1024
+    print(f"Installed {BIN} ({size} KB)")
+    print(binary_version() or "binary installed but would not run")
+    return 0
+
+
+def _build_selfcontained(cargo, env):
+    """When no C compiler can be executed, link with rustup's own rust-lld and
+    the bundled musl startup objects: a fully static binary, no gcc involved."""
+    rustup = os.path.expanduser("~/.cargo/bin/rustup")
+    if not os.path.isfile(rustup):
+        rustup = shutil.which("rustup")
+    if not rustup or not os.path.isfile(rustup):
+        print("rustup is missing, so the self-contained build is not available.")
+        return None
+    print("Building a self-contained binary instead (rustup's bundled linker,")
+    print("static, no system gcc involved)...")
+    code, out = _run([rustup, "target", "add", "aarch64-unknown-linux-musl"], timeout=900, env=env)
+    if code != 0:
+        print("Could not add the self-contained target:\n" + out.strip()[-600:])
+        return None
+    env.pop("RUSTFLAGS", None)
+    code, out = _run([cargo, "build", "--release", "--target", "aarch64-unknown-linux-musl",
+                      "--manifest-path", f"{RUST}/Cargo.toml"], timeout=1800, env=env)
+    if code != 0:
+        print("Self-contained build FAILED:\n" + out.strip()[-900:])
+        return None
+    built = f"{RUST}/target/aarch64-unknown-linux-musl/release/homelab-core"
+    return built if os.path.isfile(built) else None
 
 
 def build():
@@ -259,42 +295,33 @@ def build():
     details = []
     linker = find_compiler(details)
     env = _cargo_env()
+    built = None
     if linker:
         env["RUSTFLAGS"] = (env.get("RUSTFLAGS", "") + f" -C linker={linker}").strip()
         print(f"Linker: {linker}")
+        print("Building homelab-core (no crates, so this is quick)...")
+        code, out = _run([cargo, "build", "--release", "--manifest-path", f"{RUST}/Cargo.toml"],
+                         timeout=1800, env=env)
+        candidate = f"{RUST}/target/release/homelab-core"
+        if code == 0 and os.path.isfile(candidate):
+            built = candidate
+        else:
+            print("Build with the system compiler FAILED:\n" + out.strip()[-900:])
     else:
-        print("No C linker runs from here -- trying the build anyway. Candidates:")
+        print("No C compiler can be run from this process. Candidates:")
         for line in details:
             print("  " + line)
+        for line in file_facts(["/usr/bin/cc", "/usr/bin/gcc"]):
+            print("  " + line)
 
-    print("Building homelab-core (no crates, so this is quick)...")
-    code, out = _run([cargo, "build", "--release", "--manifest-path", f"{RUST}/Cargo.toml"],
-                     timeout=1800, env=env)
-    if code != 0:
-        print("Build FAILED:\n" + out.strip()[-1200:])
-        low = out.lower()
-        if "linker" in low or "cc" in low:
-            print("\nLinker check:")
-            for line in file_facts(["/usr/bin/cc", "/usr/bin/gcc", "/usr/bin/clang"]):
-                print("  " + line)
-            code_m, mounts = _run(["findmnt", "-no", "OPTIONS", "/"], timeout=10)
-            if code_m == 0:
-                print(f"  / mount options: {mounts.strip()}")
-            print("Fix once on the Pi:  sudo apt install --reinstall -y gcc")
-        return code
-
-    built = f"{RUST}/target/release/homelab-core"
-    if not os.path.isfile(built):
-        print("Build reported success but the binary is missing.")
+    if not built:
+        built = _build_selfcontained(cargo, env)
+    if not built:
+        print("\nCould not produce a binary. Reinstalling the compiler once may fix it:")
+        print("  sudo apt install --reinstall -y gcc")
         return 1
 
-    os.makedirs(BIN_DIR, exist_ok=True)
-    shutil.copy2(built, BIN)
-    os.chmod(BIN, 0o755)
-    size = os.path.getsize(BIN) // 1024
-    print(f"Installed {BIN} ({size} KB)")
-    print(binary_version() or "binary installed but would not run")
-    return 0
+    return _install_binary(built)
 
 
 def start_daemon():
