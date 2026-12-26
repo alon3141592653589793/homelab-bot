@@ -1,5 +1,9 @@
 # Moving the bot core to Rust
 
+> **Status: PARKED (2026-12).** Phase 0 is in the repo but not built — nothing on
+> the Pi uses it, so it costs nothing while parked. `/core` only reports the
+> missing toolchain. Resume by installing rustup once and running `/core build`.
+
 ## What "core" means now
 
 `homelab-core` is a single std-only binary (no crates, so it builds on the Pi

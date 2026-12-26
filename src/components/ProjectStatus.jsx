@@ -1,4 +1,4 @@
-import { AlertTriangle, Wrench, FlaskConical, CircleAlert, Lightbulb } from "lucide-react";
+import { AlertTriangle, Wrench, FlaskConical, CircleAlert, Lightbulb, CheckCircle2, Archive } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // Severity -> badge color (dark theme palette)
@@ -7,7 +7,17 @@ const SEV = {
   warning: "bg-[#d29922]/10 text-[#d29922] border-[#d29922]/30",
   pending: "bg-[#58a6ff]/10 text-[#58a6ff] border-[#58a6ff]/30",
   untested: "bg-[#a371f7]/10 text-[#a371f7] border-[#a371f7]/30",
+  verified: "bg-[#3fb950]/10 text-[#3fb950] border-[#3fb950]/30",
+  parked: "bg-[#8b949e]/10 text-[#8b949e] border-[#8b949e]/30",
 };
+
+const VERIFIED = [
+  {
+    title: "Shabbat times (Fri 09:00, Ramat Gan)",
+    detail: "Deployed via /sync and checked on the Pi: /shabbat reports the toggle + weekly post state, /shabbat now posts immediately, and the hourly cron self-gates so a missed 09:00 catches up later the same Friday.",
+    sev: "verified",
+  },
+];
 
 const KNOWN_ISSUES = [
   {
@@ -101,6 +111,14 @@ const UNTESTED = [
   },
 ];
 
+const PARKED = [
+  {
+    title: "Rust core (homelab-core) — parked, not built",
+    detail: "Source, build helper and migration plan are in the repo and harmless: nothing on the Pi uses them until built. Building needs a one-time Rust toolchain install (rustup) plus /core build, so it's parked until it's worth the effort. /core only reports the missing toolchain. Phase 1, if resumed, is folding the six per-minute cron scripts into one resident daemon.",
+    sev: "parked",
+  },
+];
+
 function Section({ icon: Icon, title, accent, items }) {
   return (
     <section className="space-y-3">
@@ -139,7 +157,13 @@ function Section({ icon: Icon, title, accent, items }) {
 }
 
 export default function ProjectStatus() {
-  const total = KNOWN_ISSUES.length + NOT_IMPLEMENTED.length + UNTESTED.length + FUTURE_IDEAS.length;
+  const total =
+    VERIFIED.length +
+    KNOWN_ISSUES.length +
+    NOT_IMPLEMENTED.length +
+    UNTESTED.length +
+    FUTURE_IDEAS.length +
+    PARKED.length;
   return (
     <div className="flex-1 overflow-auto bg-[#0d1117]">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-8">
@@ -152,10 +176,16 @@ export default function ProjectStatus() {
             </h1>
           </div>
           <p className="text-[#8b949e] text-xs font-mono">
-            {total} tracked items — known issues, features not fully implemented, unverified / untested changes, and future ideas.
+            {total} tracked items — what's verified on the Pi, known issues, features not fully implemented, unverified / untested changes, future ideas, and parked work.
           </p>
         </div>
 
+        <Section
+          icon={CheckCircle2}
+          title="Verified on the Pi"
+          accent="text-[#3fb950]"
+          items={VERIFIED}
+        />
         <Section
           icon={AlertTriangle}
           title="Known Issues"
@@ -179,6 +209,12 @@ export default function ProjectStatus() {
           title="Future Ideas"
           accent="text-[#d29922]"
           items={FUTURE_IDEAS}
+        />
+        <Section
+          icon={Archive}
+          title="Parked"
+          accent="text-[#8b949e]"
+          items={PARKED}
         />
       </div>
     </div>
